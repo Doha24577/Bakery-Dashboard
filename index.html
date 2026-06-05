@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Artisan Bakery — Performance Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&family=Nunito+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0f0d0a;
+  --surface:#1a1612;
+  --surface2:#221e19;
+  --border:rgba(255,220,150,.08);
+  --gold:#e8b84b;
+  --gold2:#f5d07a;
+  --rust:#c85a2a;
+  --cream:#f5eed8;
+  --muted:rgba(245,238,216,.45);
+  --green:#5dbe8a;
+  --red:#e05555;
+  --blue:#5b9bd5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--cream);font-family:'Nunito Sans',sans-serif;font-weight:300;min-height:100vh;overflow-x:hidden}
+
+/* grain */
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.03;
+background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");background-size:180px}
+
+/* header */
+header{padding:2rem 2.5rem 1.5rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:1rem}
+.header-left{}
+.brand{font-family:'Libre Baskerville',serif;font-size:1.5rem;font-weight:700;color:var(--gold);letter-spacing:.02em}
+.brand em{font-style:italic;color:var(--gold2)}
+.subtitle{font-family:'DM Mono',monospace;font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:.3rem}
+.header-right{display:flex;gap:1rem;align-items:center}
+.filter-group{display:flex;gap:.5rem;flex-wrap:wrap}
+.filter-btn{font-family:'DM Mono',monospace;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;padding:.4rem .9rem;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;transition:all .2s}
+.filter-btn.active,.filter-btn:hover{border-color:var(--gold);color:var(--gold);background:rgba(232,184,75,.06)}
+
+/* kpi row */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--border);border-bottom:1px solid var(--border)}
+.kpi{background:var(--surface);padding:1.5rem 1.8rem;position:relative;overflow:hidden}
+.kpi::before{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--gold);transform:scaleX(0);transition:transform .4s;transform-origin:left}
+.kpi:hover::before{transform:scaleX(1)}
+.kpi-label{font-family:'DM Mono',monospace;font-size:.62rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+.kpi-value{font-family:'Libre Baskerville',serif;font-size:1.9rem;font-weight:700;color:var(--cream);line-height:1}
+.kpi-value span{font-size:1rem;font-family:'DM Mono',monospace;color:var(--gold)}
+.kpi-sub{font-size:.78rem;color:var(--muted);margin-top:.4rem}
+.kpi-sub b{color:var(--green)}
+.kpi-sub .neg{color:var(--red)}
+
+/* main grid */
+.main{padding:1.5rem 2.5rem;display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+.full{grid-column:1/-1}
+.chart-card{background:var(--surface);border:1px solid var(--border);padding:1.5rem}
+.card-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1.2rem}
+.card-title{font-family:'Libre Baskerville',serif;font-size:1rem;font-weight:700;color:var(--cream)}
+.card-tag{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);opacity:.7}
+canvas{max-width:100%}
+
+/* table */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.83rem}
+th{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);padding:.7rem 1rem;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:.65rem 1rem;border-bottom:1px solid rgba(255,220,150,.04);color:var(--cream);opacity:.85}
+tr:hover td{background:rgba(232,184,75,.03);opacity:1}
+.badge{display:inline-block;font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.08em;padding:.2rem .6rem;border-radius:0}
+.badge-fb{background:rgba(24,119,242,.15);color:#5b9de8;border:1px solid rgba(91,157,232,.2)}
+.badge-ig{background:rgba(193,53,132,.15);color:#e86ab3;border:1px solid rgba(232,106,179,.2)}
+.badge-yt{background:rgba(255,0,0,.12);color:#ff6b6b;border:1px solid rgba(255,107,107,.2)}
+.badge-gg{background:rgba(52,168,83,.12);color:#5dbe8a;border:1px solid rgba(93,190,138,.2)}
+.badge-tk{background:rgba(105,201,208,.12);color:#69c9d0;border:1px solid rgba(105,201,208,.2)}
+.pos{color:var(--green)}
+.neg2{color:var(--red)}
+
+/* donut legend */
+.legend{display:flex;flex-direction:column;gap:.6rem;margin-top:.8rem}
+.legend-item{display:flex;align-items:center;gap:.7rem;font-size:.8rem;color:var(--muted)}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+/* two-col inner */
+.inner-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+
+@media(max-width:900px){
+  .kpi-row{grid-template-columns:repeat(3,1fr)}
+  .main{grid-template-columns:1fr}
+  .full{grid-column:1}
+  .inner-grid{grid-template-columns:1fr}
+  header{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:600px){
+  .kpi-row{grid-template-columns:1fr 1fr}
+  header,section.main{padding:1rem 1.2rem}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="brand">🍞 <em>Artisan</em> Bakery</div>
+    <div class="subtitle">Performance Dashboard · Nov 2024 – Apr 2026</div>
+  </div>
+  <div class="filter-group" id="filterGroup">
+    <button class="filter-btn active" data-filter="all">All Time</button>
+    <button class="filter-btn" data-filter="2024-11">Nov '24</button>
+    <button class="filter-btn" data-filter="2024-12">Dec '24</button>
+    <button class="filter-btn" data-filter="2025-01">Jan '25</button>
+    <button class="filter-btn" data-filter="2025-02">Feb '25</button>
+    <button class="filter-btn" data-filter="2025-03">Mar '25</button>
+    <button class="filter-btn" data-filter="2025-04">Apr '25</button>
+  </div>
+</header>
+
+<!-- KPIs -->
+<div class="kpi-row" id="kpiRow">
+  <div class="kpi"><div class="kpi-label">Total Revenue</div><div class="kpi-value" id="kTotalRev">—</div><div class="kpi-sub" id="kRevSub">—</div></div>
+  <div class="kpi"><div class="kpi-label">Units Sold</div><div class="kpi-value" id="kUnitsSold">—</div><div class="kpi-sub" id="kUnitsSub">—</div></div>
+  <div class="kpi"><div class="kpi-label">Ad Spend</div><div class="kpi-value" id="kAdSpend">—</div><div class="kpi-sub" id="kAdSub">—</div></div>
+  <div class="kpi"><div class="kpi-label">ROAS</div><div class="kpi-value" id="kROAS">—</div><div class="kpi-sub" id="kROASSub">—</div></div>
+  <div class="kpi"><div class="kpi-label">Waste Units</div><div class="kpi-value" id="kWaste">—</div><div class="kpi-sub" id="kWasteSub">—</div></div>
+</div>
+
+<section class="main">
+
+  <!-- Revenue over time -->
+  <div class="chart-card full">
+    <div class="card-header">
+      <div class="card-title">Daily Revenue vs Ad Spend</div>
+      <div class="card-tag">Timeline</div>
+    </div>
+    <canvas id="revenueChart" height="90"></canvas>
+  </div>
+
+  <!-- Ad platform performance -->
+  <div class="chart-card">
+    <div class="card-header">
+      <div class="card-title">Ad Platform Performance</div>
+      <div class="card-tag">Revenue Attributed</div>
+    </div>
+    <canvas id="adChart" height="220"></canvas>
+  </div>
+
+  <!-- Customer type -->
+  <div class="chart-card">
+    <div class="card-header">
+      <div class="card-title">Sales by Customer Type</div>
+      <div class="card-tag">Units Sold</div>
+    </div>
+    <canvas id="customerChart" height="220"></canvas>
+  </div>
+
+  <!-- Units by time of day -->
+  <div class="chart-card">
+    <div class="card-header">
+      <div class="card-title">Revenue by Time of Day</div>
+      <div class="card-tag">Session Analysis</div>
+    </div>
+    <canvas id="timeChart" height="220"></canvas>
+  </div>
+
+  <!-- ROAS by platform -->
+  <div class="chart-card">
+    <div class="card-header">
+      <div class="card-title">ROAS by Ad Platform</div>
+      <div class="card-tag">Return on Ad Spend</div>
+    </div>
+    <canvas id="roasChart" height="220"></canvas>
+  </div>
+
+  <!-- Top products table -->
+  <div class="chart-card full">
+    <div class="card-header">
+      <div class="card-title">Top 15 Products by Revenue</div>
+      <div class="card-tag">Product Performance</div>
+    </div>
+    <div class="table-wrap">
+      <table id="productTable">
+        <thead>
+          <tr><th>#</th><th>Product</th><th>Revenue</th><th>Units Sold</th><th>Ad Attributed</th><th>Waste</th><th>Top Channel</th><th>Profit Est.</th></tr>
+        </thead>
+        <tbody id="productBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+
+<script>
+// ─── RAW DATA ───────────────────────────────────────────────────
+const raw = [
+["2025-04-18","Evening","Effect",97,76,333.03,0,"Loyal","Facebook",160,366],
+["2025-04-11","Evening","Part",31,22,221.83,2,"Returning","Instagram",162,323],
+["2025-02-21","Evening","Clear",27,23,259.29,10,"New","Google Ads",463,842],
+["2025-02-01","Night","Account",51,44,170.68,12,"New","YouTube",297,843],
+["2025-04-13","Night","Set",43,38,260.53,2,"Returning","Facebook",247,607],
+["2025-02-27","Evening","Floor",63,26,294.95,9,"Loyal","Google Ads",292,661],
+["2024-11-29","Morning","Up",54,92,483.56,15,"Loyal","Facebook",113,188],
+["2025-04-05","Evening","Whose",59,87,76.68,17,"Returning","Instagram",404,1159],
+["2025-01-25","Morning","Common",71,88,479.29,17,"Returning","Google Ads",465,769],
+["2025-03-14","Afternoon","Take",51,21,179.96,17,"New","Google Ads",228,458],
+["2025-01-14","Afternoon","Certainly",20,29,242.7,2,"Returning","Instagram",245,388],
+["2025-01-06","Morning","Seat",95,29,81.65,3,"Loyal","Instagram",51,93],
+["2024-12-16","Afternoon","Accept",100,60,400.82,20,"Returning","TikTok",485,739],
+["2024-11-15","Morning","Sit",33,58,260.72,13,"New","YouTube",97,264],
+["2025-03-21","Night","Possible",38,38,345.25,4,"New","TikTok",81,199],
+["2025-01-30","Afternoon","Evidence",91,82,456.62,0,"Returning","Google Ads",264,692],
+["2025-03-02","Evening","Budget",50,88,218.49,14,"Loyal","Google Ads",457,752],
+["2025-02-01","Morning","Beat",64,79,43.82,11,"New","YouTube",260,670],
+["2025-03-16","Morning","Alone",64,70,307.68,17,"New","TikTok",256,414],
+["2024-11-26","Night","Tonight",75,25,112.74,17,"Returning","Google Ads",145,258],
+["2025-02-15","Evening","Us",24,70,355.5,15,"Returning","Facebook",371,828],
+["2024-11-09","Night","North",95,15,426.05,20,"Loyal","Instagram",250,566],
+["2025-01-28","Morning","Money",98,65,52.68,7,"New","Google Ads",69,176],
+["2025-01-09","Evening","Teach",22,15,106.24,13,"Returning","Google Ads",132,165],
+["2025-04-04","Evening","Stuff",86,33,89.84,18,"New","Instagram",426,1257],
+["2025-04-22","Evening","Into",26,12,108.3,17,"New","Facebook",170,482],
+["2024-11-16","Night","Pressure",22,12,473.11,4,"Returning","YouTube",252,388],
+["2025-02-06","Morning","Behavior",98,60,223.51,15,"Returning","TikTok",61,82],
+["2024-11-03","Afternoon","Indeed",69,95,499.93,11,"New","YouTube",167,221],
+["2024-12-12","Night","Benefit",35,73,398.14,16,"Loyal","Facebook",193,396],
+["2024-12-01","Night","Church",51,81,445.45,9,"Returning","Google Ads",444,718],
+["2025-04-26","Evening","View",48,79,474.77,6,"Loyal","Instagram",453,1189],
+["2024-12-14","Afternoon","Health",90,32,390.34,13,"Loyal","YouTube",434,1103],
+["2025-02-20","Night","Certain",25,33,248.24,9,"New","YouTube",250,599],
+["2025-02-23","Afternoon","East",32,12,478.47,14,"Loyal","TikTok",121,278],
+["2024-11-10","Afternoon","Piece",36,13,444.38,9,"New","YouTube",119,150],
+["2024-12-26","Afternoon","Ground",89,34,485.48,19,"Returning","YouTube",419,762],
+["2024-11-19","Afternoon","Cause",80,94,64.58,5,"New","TikTok",356,1022],
+["2024-11-16","Afternoon","Little",85,47,313.65,2,"New","Google Ads",387,761],
+["2024-11-09","Morning","Might",39,44,484.85,19,"New","Facebook",404,831],
+["2025-01-18","Morning","Reveal",47,15,306.68,15,"New","TikTok",400,788],
+["2024-12-19","Evening","Scene",29,52,451.41,12,"Loyal","Google Ads",336,718],
+["2025-04-26","Night","Administration",39,26,33.89,9,"Loyal","YouTube",162,208],
+["2025-01-25","Evening","Address",21,34,106.2,3,"Returning","YouTube",224,285],
+["2024-12-24","Afternoon","Reach",29,51,464.34,4,"Returning","Google Ads",476,924],
+["2025-03-01","Night","Power",68,92,315.47,10,"Returning","Facebook",281,440],
+["2025-03-02","Morning","View",91,70,270.14,1,"Loyal","Instagram",319,436],
+["2025-02-19","Night","Arrive",89,54,265.28,19,"Loyal","YouTube",57,102],
+["2025-01-27","Night","Onto",74,36,234.23,20,"Loyal","Google Ads",233,683],
+["2025-03-18","Evening","Grow",26,62,223.02,12,"Loyal","TikTok",210,315],
+["2024-12-10","Evening","Successful",23,75,255.35,17,"Returning","Facebook",490,1399],
+["2025-04-13","Night","Pick",97,42,324.59,13,"Returning","Instagram",382,1058],
+["2024-11-24","Evening","Leader",29,16,244.76,12,"Loyal","YouTube",415,686],
+["2024-11-14","Evening","Information",20,88,331.45,3,"Returning","Instagram",259,623],
+["2024-11-21","Night","Manager",94,45,200.07,13,"Returning","Google Ads",129,199],
+["2025-03-11","Afternoon","Enough",21,29,424.59,6,"Returning","Google Ads",95,171],
+["2025-02-14","Evening","Pressure",35,85,426.26,17,"Loyal","Facebook",240,338],
+["2024-12-14","Evening","Sell",91,15,113.43,11,"Returning","TikTok",263,411],
+["2025-01-16","Afternoon","Tv",31,40,318.12,8,"Loyal","TikTok",150,410],
+["2024-11-06","Night","Particular",67,66,471.69,15,"New","Facebook",489,1012],
+["2024-12-28","Night","Reflect",84,71,102.43,17,"Loyal","YouTube",481,1193],
+["2024-11-12","Morning","Risk",85,54,107.2,7,"Returning","YouTube",271,571],
+["2025-01-31","Night","Use",100,23,185.58,12,"Loyal","Facebook",494,959],
+["2025-04-26","Morning","May",65,19,100.5,1,"Returning","YouTube",205,316],
+["2024-11-01","Night","Herself",39,19,88.99,5,"Returning","TikTok",460,782],
+["2025-03-24","Evening","Speech",44,43,196.5,4,"Loyal","YouTube",285,769],
+["2024-11-11","Morning","Study",46,51,325.33,18,"Loyal","TikTok",346,740],
+["2025-03-05","Morning","Represent",85,23,158.03,6,"Returning","Instagram",444,1201],
+["2025-02-20","Night","Final",63,78,357.74,15,"New","Instagram",354,1054],
+["2024-12-12","Morning","Evidence",27,93,462.89,0,"Loyal","YouTube",180,495],
+["2025-02-26","Morning","Across",47,78,328.06,4,"Returning","Facebook",395,637],
+["2025-03-23","Evening","Individual",88,88,260.63,0,"Returning","YouTube",417,1010],
+["2025-03-12","Afternoon","Thus",64,44,257.8,6,"Returning","Facebook",217,497],
+["2025-01-20","Morning","Pull",100,53,280.31,0,"Loyal","YouTube",135,309],
+["2025-01-14","Evening","Woman",48,75,415.19,9,"Returning","Facebook",125,228],
+["2025-01-15","Morning","This",32,15,165.97,9,"New","YouTube",224,347],
+["2024-12-04","Afternoon","Sign",59,61,250.61,5,"New","Google Ads",307,582],
+["2025-03-22","Afternoon","Hundred",84,83,175.71,6,"Returning","Instagram",67,139],
+["2024-12-07","Evening","Discuss",86,96,58.25,18,"New","Facebook",499,1440],
+["2025-02-12","Afternoon","Dream",67,49,417.01,3,"Loyal","Facebook",466,910],
+["2025-03-02","Night","Church",67,85,111.44,14,"Loyal","Facebook",67,107],
+["2025-03-18","Morning","North",50,31,303.3,4,"New","Facebook",480,1286],
+["2025-04-02","Night","Skill",91,76,493.02,20,"Loyal","TikTok",173,271],
+["2024-11-07","Afternoon","Young",57,73,335.07,8,"Loyal","Facebook",77,150],
+["2024-12-13","Evening","Style",62,93,365.03,1,"New","YouTube",494,1446],
+["2025-04-22","Afternoon","Center",54,25,168.94,4,"New","Google Ads",284,797],
+["2024-11-14","Afternoon","During",67,73,352.06,9,"New","Facebook",103,178],
+["2025-03-04","Night","Network",78,37,161.12,17,"New","TikTok",314,676],
+["2025-04-06","Evening","Imagine",66,19,157.51,20,"Loyal","Instagram",191,461],
+["2025-02-18","Evening","Near",80,14,293.33,18,"Returning","Instagram",181,526],
+["2025-02-25","Night","Radio",89,78,228.57,14,"New","Facebook",166,476],
+["2024-12-04","Evening","Answer",73,97,153.54,19,"Returning","Facebook",246,363],
+["2025-03-03","Night","Maintain",92,77,431.86,13,"New","Google Ads",493,1368],
+["2024-12-20","Afternoon","Name",38,58,150.74,10,"Loyal","TikTok",78,189],
+["2025-01-14","Morning","Allow",85,98,452.07,5,"Loyal","YouTube",227,281],
+["2024-12-11","Night","Anyone",34,33,306.25,6,"New","Facebook",237,439],
+["2025-02-21","Morning","Sure",56,24,191.65,18,"New","Instagram",209,559],
+["2025-01-05","Evening","Rest",39,23,497.64,18,"Loyal","Facebook",261,765],
+["2025-01-05","Morning","Benefit",43,84,159.25,1,"Returning","Google Ads",320,422]
+];
+
+// Cols: 0=date,1=time,2=product,3=unitsProd,4=unitsSold,5=revenue,6=waste,7=custType,8=adSource,9=adSpend,10=adAttributed
+
+let filtered = [...raw];
+let activeFilter = 'all';
+
+// ─── FILTER ──────────────────────────────────────────────────────
+document.getElementById('filterGroup').addEventListener('click', e => {
+  const btn = e.target.closest('.filter-btn');
+  if(!btn) return;
+  activeFilter = btn.dataset.filter;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.toggle('active',b===btn));
+  filtered = activeFilter==='all' ? [...raw] : raw.filter(r=>r[0].startsWith(activeFilter));
+  updateAll();
+});
+
+// ─── HELPERS ─────────────────────────────────────────────────────
+const fmt = n => '$'+n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+const fmtN = n => n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+
+// ─── KPIs ─────────────────────────────────────────────────────────
+function updateKPIs(){
+  const rev = filtered.reduce((s,r)=>s+r[5],0);
+  const units = filtered.reduce((s,r)=>s+r[4],0);
+  const spend = filtered.reduce((s,r)=>s+r[9],0);
+  const attr = filtered.reduce((s,r)=>s+r[10],0);
+  const waste = filtered.reduce((s,r)=>s+r[6],0);
+  const roas = spend>0?(attr/spend):0;
+  const avgRev = rev/filtered.length;
+
+  document.getElementById('kTotalRev').innerHTML=`<span>$</span>${fmtN(rev)}`;
+  document.getElementById('kRevSub').innerHTML=`Avg ${fmt(avgRev)}/day`;
+  document.getElementById('kUnitsSold').innerHTML=`${fmtN(units)}`;
+  document.getElementById('kUnitsSub').innerHTML=`${filtered.length} sessions`;
+  document.getElementById('kAdSpend').innerHTML=`<span>$</span>${fmtN(spend)}`;
+  document.getElementById('kAdSub').innerHTML=`${filtered.length} campaigns`;
+  document.getElementById('kROAS').innerHTML=`${roas.toFixed(2)}<span>x</span>`;
+  document.getElementById('kROASSub').innerHTML=roas>=2?`<b>Strong ROI</b>`:`<span class="neg">Below 2x target</span>`;
+  document.getElementById('kWaste').innerHTML=`${fmtN(waste)}`;
+  document.getElementById('kWasteSub').innerHTML=`${((waste/(filtered.reduce((s,r)=>s+r[3],0)))*100).toFixed(1)}% waste rate`;
+}
+
+// ─── CHARTS ──────────────────────────────────────────────────────
+const charts = {};
+const palette = ['#e8b84b','#c85a2a','#5dbe8a','#5b9bd5','#b07dd6','#69c9d0'];
+
+function destroyAll(){Object.values(charts).forEach(c=>c.destroy())}
+
+function buildRevChart(){
+  const sorted = [...filtered].sort((a,b)=>a[0].localeCompare(b[0]));
+  // group by month-week or date
+  const byDate = {};
+  sorted.forEach(r=>{
+    const d=r[0]; byDate[d]=(byDate[d]||{rev:0,spend:0});
+    byDate[d].rev+=r[5]; byDate[d].spend+=r[9];
+  });
+  const labels=Object.keys(byDate).sort();
+  const revData=labels.map(l=>byDate[l].rev);
+  const spendData=labels.map(l=>byDate[l].spend);
+
+  const ctx=document.getElementById('revenueChart').getContext('2d');
+  charts.revenue=new Chart(ctx,{
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        {label:'Revenue',data:revData,borderColor:'#e8b84b',backgroundColor:'rgba(232,184,75,.08)',borderWidth:2,pointRadius:2,tension:.3,fill:true},
+        {label:'Ad Spend',data:spendData,borderColor:'#c85a2a',backgroundColor:'rgba(200,90,42,.05)',borderWidth:1.5,pointRadius:1.5,tension:.3,borderDash:[4,3],fill:false}
+      ]
+    },
+    options:{responsive:true,plugins:{legend:{labels:{color:'rgba(245,238,216,.5)',font:{family:'DM Mono',size:10},boxWidth:20}}},
+    scales:{
+      x:{ticks:{color:'rgba(245,238,216,.3)',font:{size:9},maxTicksLimit:14},grid:{color:'rgba(255,220,150,.04)'}},
+      y:{ticks:{color:'rgba(245,238,216,.3)',font:{size:9},callback:v=>'$'+v},grid:{color:'rgba(255,220,150,.04)'}}
+    }}
+  });
+}
+
+function buildAdChart(){
+  const platforms={};
+  filtered.forEach(r=>{
+    const p=r[8];
+    platforms[p]=(platforms[p]||0)+r[10];
+  });
+  const labels=Object.keys(platforms);
+  const values=labels.map(l=>platforms[l]);
+  const ctx=document.getElementById('adChart').getContext('2d');
+  charts.ad=new Chart(ctx,{
+    type:'bar',
+    data:{labels,datasets:[{data:values,backgroundColor:palette.slice(0,labels.length),borderWidth:0,borderRadius:2}]},
+    options:{responsive:true,plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'rgba(245,238,216,.5)',font:{size:9}},grid:{display:false}},
+      y:{ticks:{color:'rgba(245,238,216,.3)',font:{size:9},callback:v=>'$'+v},grid:{color:'rgba(255,220,150,.04)'}}
+    }}
+  });
+}
+
+function buildCustomerChart(){
+  const types={};
+  filtered.forEach(r=>{const t=r[7];types[t]=(types[t]||0)+r[4];});
+  const labels=Object.keys(types);
+  const values=labels.map(l=>types[l]);
+  const ctx=document.getElementById('customerChart').getContext('2d');
+  charts.customer=new Chart(ctx,{
+    type:'doughnut',
+    data:{labels,datasets:[{data:values,backgroundColor:['#e8b84b','#5dbe8a','#5b9bd5'],borderWidth:0,hoverOffset:8}]},
+    options:{responsive:true,cutout:'65%',plugins:{legend:{position:'bottom',labels:{color:'rgba(245,238,216,.55)',font:{family:'DM Mono',size:9},boxWidth:10,padding:14}}}}
+  });
+}
+
+function buildTimeChart(){
+  const times={Morning:0,Afternoon:0,Evening:0,Night:0};
+  filtered.forEach(r=>{times[r[1]]=(times[r[1]]||0)+r[5];});
+  const labels=Object.keys(times);
+  const values=labels.map(l=>times[l]);
+  const ctx=document.getElementById('timeChart').getContext('2d');
+  charts.time=new Chart(ctx,{
+    type:'bar',
+    data:{labels,datasets:[{data:values,backgroundColor:['#f5d07a','#e8b84b','#c85a2a','#5b9bd5'],borderWidth:0,borderRadius:3}]},
+    options:{responsive:true,plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'rgba(245,238,216,.5)',font:{size:10}},grid:{display:false}},
+      y:{ticks:{color:'rgba(245,238,216,.3)',font:{size:9},callback:v=>'$'+v},grid:{color:'rgba(255,220,150,.04)'}}
+    }}
+  });
+}
+
+function buildROASChart(){
+  const pData={};
+  filtered.forEach(r=>{
+    const p=r[8];
+    if(!pData[p]) pData[p]={spend:0,attr:0};
+    pData[p].spend+=r[9]; pData[p].attr+=r[10];
+  });
+  const labels=Object.keys(pData);
+  const values=labels.map(l=>pData[l].spend>0?(pData[l].attr/pData[l].spend):0);
+  const colors=values.map(v=>v>=2?'#5dbe8a':v>=1.5?'#e8b84b':'#e05555');
+  const ctx=document.getElementById('roasChart').getContext('2d');
+  charts.roas=new Chart(ctx,{
+    type:'bar',
+    data:{labels,datasets:[{data:values.map(v=>+v.toFixed(2)),backgroundColor:colors,borderWidth:0,borderRadius:3}]},
+    options:{responsive:true,plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'rgba(245,238,216,.5)',font:{size:9}},grid:{display:false}},
+      y:{ticks:{color:'rgba(245,238,216,.3)',font:{size:9},callback:v=>v+'x'},grid:{color:'rgba(255,220,150,.04)'},min:0}
+    }}
+  });
+}
+
+function buildTable(){
+  const products={};
+  filtered.forEach(r=>{
+    const p=r[2];
+    if(!products[p]) products[p]={rev:0,units:0,attr:0,waste:0,channels:{}};
+    products[p].rev+=r[5];
+    products[p].units+=r[4];
+    products[p].attr+=r[10];
+    products[p].waste+=r[6];
+    products[p].channels[r[8]]=(products[p].channels[r[8]]||0)+r[10];
+  });
+  const sorted=Object.entries(products).sort((a,b)=>b[1].rev-a[1].rev).slice(0,15);
+  const badgeClass={'Facebook':'badge-fb','Instagram':'badge-ig','YouTube':'badge-yt','Google Ads':'badge-gg','TikTok':'badge-tk'};
+  const tbody=document.getElementById('productBody');
+  tbody.innerHTML=sorted.map(([name,d],i)=>{
+    const topCh=Object.entries(d.channels).sort((a,b)=>b[1]-a[1])[0][0];
+    const profit=(d.rev-d.waste*2).toFixed(2); // est. profit
+    const profitClass=profit>0?'pos':'neg2';
+    return `<tr>
+      <td style="color:var(--muted);font-family:'DM Mono',monospace;font-size:.75rem">${String(i+1).padStart(2,'0')}</td>
+      <td style="font-weight:600">${name}</td>
+      <td>${fmt(d.rev)}</td>
+      <td>${fmtN(d.units)}</td>
+      <td style="color:var(--gold)">${fmt(d.attr)}</td>
+      <td style="color:var(--muted)">${fmtN(d.waste)}</td>
+      <td><span class="badge ${badgeClass[topCh]||''}">${topCh}</span></td>
+      <td class="${profitClass}">${profit>0?'+':''}${fmt(parseFloat(profit))}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateAll(){
+  destroyAll();
+  updateKPIs();
+  buildRevChart();
+  buildAdChart();
+  buildCustomerChart();
+  buildTimeChart();
+  buildROASChart();
+  buildTable();
+}
+
+updateAll();
+</script>
+</body>
+</html>
